@@ -186,10 +186,12 @@ void panel_draw(IDirect3DDevice9 *dev) {
         AcquireSRWLockExclusive(&g_lock);
         const Rect *r = g_buf[g_front];
         int n = g_count[g_front];
+        // Top centre: the chat is on the left, the HUD on the right.
+        int shift = n ? ((int)d.Width - r[0].w) / 2 - r[0].x : 0;
         for (int i = 0; i < n;) {
             int k = 0;
             for (; k < 1000 && i < n; k++, i++) {
-                float x0 = r[i].x - 0.5f, y0 = r[i].y - 0.5f, x1 = x0 + r[i].w, y1 = y0 + r[i].h;
+                float x0 = r[i].x + shift - 0.5f, y0 = r[i].y - 0.5f, x1 = x0 + r[i].w, y1 = y0 + r[i].h;
                 DWORD c = r[i].color;
                 Vertex *q = v + k * 6;
                 q[0] = { x0, y0, 0, 1, c }; q[1] = { x1, y0, 0, 1, c }; q[2] = { x0, y1, 0, 1, c };
