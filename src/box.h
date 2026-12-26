@@ -1,0 +1,49 @@
+#pragma once
+#define WIN32_LEAN_AND_MEAN
+#define _WIN32_WINNT 0x0601
+#include <windows.h>
+#include <d3d9.h>
+#include "core.h"
+
+// main.cpp
+extern HMODULE g_self;
+extern Recorder *volatile g_rec; // NULL until the watcher thread has opened the file
+DWORD now_ms();                  // since the plugin was loaded
+void log_line(const char *fmt, ...); // hits the disk, never call from the game thread
+
+// Places in the game. The test program replaces them through its export "ghost_box_test".
+struct Sites {
+    BYTE *timer, *process, *stream, *hud, *raster;                               // call instructions
+    void *timer_fn, *process_fn, *stream_fn, *hud_fn, *raster_fn;                // their original targets
+    const int *game_state;
+    const int *quit;
+};
+extern Sites g_sites;
+
+// hooks.cpp
+struct HitchEvent { DWORD frame; Hitch h; };
+extern volatile DWORD g_main_thread;
+extern volatile DWORD g_frame_no, g_frame_start; // current frame: number and start in ms, 0 when nothing runs yet
+extern volatile float g_typical;
+extern BYTE *volatile g_stack_base;
+extern volatile LONG g_presents; // calls that went through our hook
+bool hook_sites();
+bool hook_present(HANDLE game_thread); // game_thread may be NULL before the game has started drawing
+bool pop_hitch(HitchEvent *e);
+
+// panel.cpp
+struct Rect { short x, y, w, h; DWORD color; };
+extern volatile int g_screen_h;
+void panel_build(const Stats *s, const char *status); // s may be NULL: only the status line
+void panel_hide();
+void panel_draw(IDirect3DDevice9 *dev);
+
+// watch.cpp
+extern HANDLE g_watcher;
+DWORD WINAPI watcher(void *);
+void trace_from(Recorder *r, const DWORD *stack, int count, DWORD eip, Trace *t);
+bool write_crash_now(); // called by the crashed thread: asks the watcher and waits
+
+// crash.cpp
+void crash_install();
+void crash_keep(); // stay in the chain if someone has replaced our filter
