@@ -13,6 +13,7 @@ It only measures. It does not change the game, has no network access and sends n
 
 Reports are in Russian, in `Documents\GTA San Andreas User Files\ghost-box\<date>`. Reports older than 30 days are deleted.
 The working file is `%LOCALAPPDATA%\ghost-box\recorder.bin`.
+Of the keyboard only the time of the last Enter or Alt+F4 is kept, to recognise a normal exit.
 Reports contain no chat, dialogs, nicknames, passwords or full paths.
 
 ## Install

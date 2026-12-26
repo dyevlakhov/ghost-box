@@ -63,6 +63,7 @@ struct Recorder {
     uint32_t in_game;      // the main loop is running
     uint32_t quitting;     // the player asked to quit
     uint32_t close_t;      // when the window was last asked to close (Alt+F4, the cross), 0 if never
+    uint32_t bye_t;        // when Enter or Alt+F4 was last pressed: /q in SA-MP ends the process without a trace
     uint32_t unfocused;    // the window was inactive when last checked
     uint32_t mem_used_mb, mem_total_mb, mem_block_mb;
     // whole session
@@ -152,6 +153,9 @@ static inline void compute(const Recorder *r, uint32_t from, Stats *s) {
 static inline bool closing(const Recorder *r) {
     return !r->fatal && (r->quitting || (r->close_t && r->now - r->close_t < 15000));
 }
+
+// Only decides whether a disappearance without any error or hang deserves a report.
+static inline bool said_bye(const Recorder *r) { return r->bye_t && r->now - r->bye_t < 5000; }
 
 // The exception after which the game never went on, or NULL.
 static inline const Exception *last_exception(const Recorder *r) {

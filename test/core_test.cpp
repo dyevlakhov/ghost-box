@@ -55,6 +55,12 @@ int main() {
     r.fatal = 1;
     CHECK(last_exception(&r) == &r.exc[0]);
     memset(&r, 0, sizeof r);
+    CHECK(!said_bye(&r));
+    r.bye_t = 1000; r.now = 1500;
+    CHECK(said_bye(&r) && !closing(&r));
+    r.now = 9000;
+    CHECK(!said_bye(&r));
+    memset(&r, 0, sizeof r);
     CHECK(!closing(&r));
     r.close_t = 1000; r.now = 2000;
     CHECK(closing(&r));

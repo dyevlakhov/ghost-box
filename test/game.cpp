@@ -103,6 +103,9 @@ int main(int c, char **v) {
         if (g_i == 290) shoot("panel.ppm", W, H);
         if (g_i == 310) { hr = dev->Reset(&pp); if (hr == D3D_OK) resets++; }
         if (!strncmp(g_what, "both", 4) && g_i == 350) { PostMessageA(w, WM_KEYDOWN, VK_F8, 1); PostMessageA(w, WM_KEYUP, VK_F8, 1); }
+        if (is("slashq") && g_i == 395) keybd_event(VK_RETURN, 0, 0, 0);
+        if (is("slashq") && g_i == 400) keybd_event(VK_RETURN, 0, KEYEVENTF_KEYUP, 0);
+        if (is("slashq") && g_i == 410) TerminateProcess(GetCurrentProcess(), 0);
         if (is("altf4") && g_i == 400) PostMessageA(w, WM_SYSKEYDOWN, VK_F4, 1 << 29);
         if (is("altf4") && g_i == 403) TerminateProcess(GetCurrentProcess(), 3);
         if (is("close") && g_i == 400) { SendMessageA(w, WM_CLOSE, 0, 0); TerminateProcess(GetCurrentProcess(), 3); }

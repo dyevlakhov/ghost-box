@@ -71,15 +71,15 @@ static bool save_hang(const Recorder *r, bool over, bool died) {
 // The previous launch, read from its recorder file.
 static void explain(Recorder *r) {
     r->hang_n = r->hang_n > 4 ? 4 : r->hang_n;
-    log_line("previous game: %lu frames, normal exit %d, quit flag %lu, asked to close %d", r->frames,
-             r->state == ST_CLEAN, r->quitting, r->close_t && r->now - r->close_t < 15000);
+    log_line("previous game: %lu frames, normal exit %d, quit flag %lu, asked to close %d, Enter or Alt+F4 %d", r->frames,
+             r->state == ST_CLEAN, r->quitting, r->close_t && r->now - r->close_t < 15000, said_bye(r));
     save_session(r);
     if (r->state != ST_RUNNING || (r->reported & REP_CRASH)) return;
     if (closing(r)) return; // whatever happened while closing, the player had asked for it
     const Exception *e = last_exception(r);
     if (e && r->now <= e->t + 10000) { save_crash(r, e, true); return; }
     if (r->reported & REP_HANG) { save_hang(r, false, true); return; } // hung and never came back
-    if (r->frames < 100) return; // closed while loading
+    if (r->frames < 100 || said_bye(r)) return; // closed while loading, or by a command in the chat
     Out o = begin();
     exit_text(&o, r);
     Clock c = clock_at(r, r->now);
@@ -411,6 +411,8 @@ DWORD WINAPI watcher(void *) {
         }
         if (!g_game_thread) continue;
         r->quitting = *g_sites.quit != 0;
+        if (((GetAsyncKeyState(VK_RETURN) & 0x8000) || ((GetAsyncKeyState(VK_F4) & 0x8000) && (GetAsyncKeyState(VK_MENU) & 0x8000))) && our_window())
+            r->bye_t = now;
 
         // Finished hitches first, while the samples still belong to them.
         HitchEvent e;

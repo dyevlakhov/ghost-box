@@ -40,6 +40,6 @@ expect() {
 }
 export GHOST_SHOT W
 if [ "$ONE" ]; then one "$ONE"; exit; fi
-list=${*:-plain hang hangkill probehang crash overflow seh kill handled handledkill exitproc altf4 close unhook nopresent measure ${GHOST_SHOT:+both both2}}
+list=${*:-plain hang hangkill probehang crash overflow seh kill handled handledkill exitproc slashq altf4 close unhook nopresent measure ${GHOST_SHOT:+both both2}}
 echo $list | tr ' ' '\n' | xargs -P 5 -I{} env ONE={} sh test/run.sh
 for s in $list; do expect $s; done
