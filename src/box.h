@@ -30,6 +30,7 @@ extern volatile LONG g_presents; // calls that went through our hook
 bool hook_sites();
 bool hook_present(HANDLE game_thread); // game_thread may be NULL before the game has started drawing
 bool pop_hitch(HitchEvent *e);
+bool watch_close(); // notice requests to close the window, some plugins then end the process at once
 
 // panel.cpp
 struct Rect { short x, y, w, h; DWORD color; };

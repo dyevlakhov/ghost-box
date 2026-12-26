@@ -7,6 +7,7 @@
 static const DWORD HANG_MS = 5000, MEASURE_MS = 60000, KEEP_DAYS = 30;
 static const DWORD NEVER = 0xFFFFFFFF;
 
+static wchar_t g_data[MAX_PATH]; // LocalAppData\ghost-box: Documents may be synchronised with a cloud
 static wchar_t g_dir[MAX_PATH]; // Documents\GTA San Andreas User Files\ghost-box
 static HANDLE g_crash_ask, g_crash_done;
 static DWORD g_self_thread;
@@ -70,10 +71,11 @@ static bool save_hang(const Recorder *r, bool over, bool died) {
 // The previous launch, read from its recorder file.
 static void explain(Recorder *r) {
     r->hang_n = r->hang_n > 4 ? 4 : r->hang_n;
-    log_line("previous game: %lu frames, normal exit %d, quit flag %lu", r->frames, r->state == ST_CLEAN, r->quitting);
+    log_line("previous game: %lu frames, normal exit %d, quit flag %lu, asked to close %d", r->frames,
+             r->state == ST_CLEAN, r->quitting, r->close_t && r->now - r->close_t < 15000);
     save_session(r);
     if (r->state != ST_RUNNING || (r->reported & REP_CRASH)) return;
-    if (r->quitting && !r->fatal) return; // whatever happened while closing, the player had asked for it
+    if (closing(r)) return; // whatever happened while closing, the player had asked for it
     const Exception *e = last_exception(r);
     if (e && r->now <= e->t + 10000) { save_crash(r, e, true); return; }
     if (r->reported & REP_HANG) { save_hang(r, false, true); return; } // hung and never came back
@@ -135,8 +137,8 @@ static void clean_old() {
 static Recorder *open_recorder() {
     for (int i = 1; i <= 3; i++) { // a second game at the same time gets its own file
         wchar_t p[MAX_PATH * 2];
-        if (i == 1) _snwprintf(p, MAX_PATH * 2, L"%ls\\recorder.bin", g_dir);
-        else _snwprintf(p, MAX_PATH * 2, L"%ls\\recorder-%d.bin", g_dir, i);
+        if (i == 1) _snwprintf(p, MAX_PATH * 2, L"%ls\\recorder.bin", g_data);
+        else _snwprintf(p, MAX_PATH * 2, L"%ls\\recorder-%d.bin", g_data, i);
         HANDLE f = CreateFileW(p, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
         if (f == INVALID_HANDLE_VALUE) continue;
         bool same = GetFileSize(f, NULL) == sizeof(Recorder);
@@ -353,6 +355,10 @@ DWORD WINAPI watcher(void *) {
     _snwprintf(g_dir, MAX_PATH, L"%ls\\GTA San Andreas User Files\\ghost-box", docs);
     g_dir[MAX_PATH - 1] = 0;
     SHCreateDirectoryExW(NULL, g_dir, NULL);
+    if (FAILED(SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, 0, docs))) { log_line("no LocalAppData folder"); return 0; }
+    _snwprintf(g_data, MAX_PATH, L"%ls\\ghost-box", docs);
+    g_data[MAX_PATH - 1] = 0;
+    SHCreateDirectoryExW(NULL, g_data, NULL);
     clean_old();
     Recorder *r = open_recorder();
     if (!r) { log_line("cannot open recorder.bin, nothing is measured"); return 0; }
@@ -401,6 +407,7 @@ DWORD WINAPI watcher(void *) {
             g_game_thread = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, g_main_thread);
             r->in_game = 1;
             log_line("first frame, thread %lu", g_main_thread);
+            if (!watch_close()) log_line("requests to close the window are not noticed: %lu", GetLastError());
         }
         if (!g_game_thread) continue;
         r->quitting = *g_sites.quit != 0;
@@ -448,7 +455,7 @@ DWORD WINAPI watcher(void *) {
         }
         // Leaving the window later than that is what people do when the game is already stuck.
         if (elapsed > 30 && elapsed < 1000 && focus && !hanging && !our_window()) { focus = false; r->unfocused = 1; }
-        bool playing = *g_sites.game_state == 9 && !r->fatal && !r->quitting;
+        bool playing = *g_sites.game_state == 9 && !r->fatal && !closing(r);
         if (g_typical > 0 && focus && playing && n_samples < 8 && elapsed >= next_sample && elapsed < HANG_MS) {
             if (sample(r, &samples[n_samples]) && g_frame_no == frame) n_samples++;
             next_sample = elapsed + (elapsed / 4 > 8 ? elapsed / 4 : 8);

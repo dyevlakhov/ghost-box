@@ -55,6 +55,16 @@ int main() {
     r.fatal = 1;
     CHECK(last_exception(&r) == &r.exc[0]);
     memset(&r, 0, sizeof r);
+    CHECK(!closing(&r));
+    r.close_t = 1000; r.now = 2000;
+    CHECK(closing(&r));
+    r.now = 60000;
+    CHECK(!closing(&r));
+    r.quitting = 1;
+    CHECK(closing(&r));
+    r.fatal = 1;
+    CHECK(!closing(&r));
+    memset(&r, 0, sizeof r);
 
     for (int i = 0; i < 30; i++) { Hitch h = {}; h.ms = 40 + i; h.t = i; add_top(&r, &h); }
     for (int i = 0; i < HITCHES; i++) CHECK(r.top[i].ms >= 50);

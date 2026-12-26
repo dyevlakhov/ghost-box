@@ -57,7 +57,7 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID) {
     } else if (reason == DLL_PROCESS_DETACH && g_rec) {
         g_rec->now = now_ms();
         // An error box may also end in a normal exit: then the next launch still has something to explain.
-        if (!last_exception(g_rec) || (g_rec->quitting && !g_rec->fatal)) g_rec->state = ST_CLEAN;
+        if (!last_exception(g_rec) || closing(g_rec)) g_rec->state = ST_CLEAN;
     }
     return TRUE;
 }

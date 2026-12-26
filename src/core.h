@@ -62,6 +62,7 @@ struct Recorder {
     uint32_t phase;        // phase of the current frame
     uint32_t in_game;      // the main loop is running
     uint32_t quitting;     // the player asked to quit
+    uint32_t close_t;      // when the window was last asked to close (Alt+F4, the cross), 0 if never
     uint32_t unfocused;    // the window was inactive when last checked
     uint32_t mem_used_mb, mem_total_mb, mem_block_mb;
     // whole session
@@ -145,6 +146,11 @@ static inline void compute(const Recorder *r, uint32_t from, Stats *s) {
     s->low1_fps = low1(hist, s->frames, s->worst);
     s->fps = 1000.0 * s->frames / s->ms;
     for (int p = 0; p < PH_COUNT; p++) s->ph[p] /= s->frames;
+}
+
+// The player has asked the game to go away. A request long ago was ignored by the game and explains nothing.
+static inline bool closing(const Recorder *r) {
+    return !r->fatal && (r->quitting || (r->close_t && r->now - r->close_t < 15000));
 }
 
 // The exception after which the game never went on, or NULL.

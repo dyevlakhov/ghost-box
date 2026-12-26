@@ -263,3 +263,21 @@ bool hook_present(HANDLE game_thread) {
     DestroyWindow(w);
     return ok;
 }
+
+static void asked_to_close(UINT msg, WPARAM w) {
+    if (msg == WM_CLOSE || msg == WM_QUIT || (msg == WM_SYSCOMMAND && (w & 0xFFF0) == SC_CLOSE) || (msg == WM_SYSKEYDOWN && w == VK_F4))
+        if (g_rec) g_rec->close_t = now_ms();
+}
+static LRESULT CALLBACK on_posted(int code, WPARAM w, LPARAM l) {
+    if (code == HC_ACTION && w == PM_REMOVE) asked_to_close(((const MSG *)l)->message, ((const MSG *)l)->wParam);
+    return CallNextHookEx(NULL, code, w, l);
+}
+static LRESULT CALLBACK on_sent(int code, WPARAM w, LPARAM l) {
+    if (code == HC_ACTION) asked_to_close(((const CWPSTRUCT *)l)->message, ((const CWPSTRUCT *)l)->wParam);
+    return CallNextHookEx(NULL, code, w, l);
+}
+bool watch_close() {
+    bool a = SetWindowsHookExW(WH_GETMESSAGE, on_posted, NULL, g_main_thread) != NULL;
+    bool b = SetWindowsHookExW(WH_CALLWNDPROC, on_sent, NULL, g_main_thread) != NULL;
+    return a && b;
+}
