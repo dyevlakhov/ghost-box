@@ -110,11 +110,11 @@ int main() {
     CHECK(!strncmp(buf, "01.01.2027;00:00:05;25,0;", 24));
     Tally by_mod = {}, by_place = {};
     for (int i = 0; i < 100; i++) { by_mod.add(i < 70 ? r.mod[0].base : 0); by_place.add(i < 70 ? r.mod[0].base + 0x100 : 0); }
-    Around a = { 100, 900, 50, 300, 4000, 1200, 2048, 7, 9, 2500, -1700 };
+    Around a = { 100, 900, 50, 300, 4000, 1200, 2048, 6, 2, 30, 70, 5, -1, 4200, 7, 9, 2500, -1700 };
     r.mem_used_mb = 3354; r.mem_block_mb = 335;
     o = out(); timeline_text(&o, &c, &s, &r, &a, &by_mod, &by_place);
     CHECK(!strncmp(buf, "00:00:05;25,0;", 14));
-    CHECK(strstr(buf, ";100;3354;900;50;300;335;4000;1200;2048;7;9;2500;-1700;") && strstr(buf, " 70%, ? 30%;") && strstr(buf, "+0x100 70%"));
+    CHECK(strstr(buf, ";100;3354;900;50;300;335;4000;1200;2048;6;2;30;70;5;;4200;7;9;2500;-1700;") && strstr(buf, " 70%, ? 30%;") && strstr(buf, "+0x100 70%"));
     int columns = 0, heads = 0;
     for (const char *q = buf; *q; q++) columns += *q == ';';
     for (const char *q = TIMELINE_HEAD; *q; q++) heads += *q == ';';

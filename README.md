@@ -9,8 +9,8 @@ It only measures. It does not change the game, has no network access and sends n
 - **Ctrl+F11**: 60-second measurement, one line in `measures.csv`. Use it before and after installing a mod.
 - **Hitches**: frames over 33 ms and twice the usual time, with the module that was running.
 - **Hangs** (5 s without a frame) and **crashes**: a text report with the likely module, call chain and the last 10 seconds.
-- **Timeline**: a `.csv` row every 10 seconds with FPS, frame stages, memory, nearby cars and people, map position and the
-  modules the processor was busy with. Shows when and where the FPS drops and whether memory keeps growing.
+- **Timeline**: a `.csv` row every 10 seconds with FPS, frame stages, memory, nearby cars and people, map position, the
+  modules the processor was busy with and the load of the computer (game, its helpers, everything else; no program names). Shows when and where the FPS drops and whether memory keeps growing.
 - If the game disappears without an error, the report is written at the next launch.
 
 Reports are in Russian, in `Documents\GTA San Andreas User Files\ghost-box\<date>`. Reports older than 30 days are deleted.

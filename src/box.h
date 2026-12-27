@@ -49,6 +49,11 @@ DWORD WINAPI watcher(void *);
 void trace_from(Recorder *r, const DWORD *stack, int count, DWORD eip, Trace *t);
 bool write_crash_now(); // called by the crashed thread: asks the watcher and waits
 
+// load.cpp, percent of the whole processor or video card over the last 5 seconds, -1: unknown
+struct Load { int cpu_game, cpu_helpers, cpu_rest, gpu_game, gpu_helpers, gpu_rest, mhz; };
+extern volatile Load g_load;
+DWORD WINAPI load_thread(void *);
+
 // crash.cpp
 void crash_install();
 void crash_keep(); // stay in the chain if someone has replaced our filter

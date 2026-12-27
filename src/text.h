@@ -245,7 +245,8 @@ static inline void csv_text(Out *o, const Clock *c, const Stats *s) {
 
 static const char TIMELINE_HEAD[] = "\xEF\xBB\xBF" "Время;FPS;Худший кадр, мс;Рывков;Логика;Подгрузка;Мир;HUD;Чат и окна;Видеокарта;Пауза;"
     "Окно активно, %;Память, МБ;Данные;Файлы;Модули игры;Свободный кусок;Свободно видеопамяти;Модели и текстуры;Их предел;"
-    "Машин;Людей;X;Y;Процессор по модулям;Процессор по местам\r\n";
+    "Процессор: игра, %;Процессор: её помощники, %;Процессор: остальное, %;Видеокарта: игра, %;Видеокарта: её помощники, %;"
+    "Видеокарта: остальное, %;Частота процессора, МГц;Машин;Людей;X;Y;Процессор по модулям;Процессор по местам\r\n";
 
 struct Tally { // where the game thread was, from regular samples outside Present
     static const int CAP = 256;
@@ -260,7 +261,7 @@ struct Tally { // where the game thread was, from regular samples outside Presen
 };
 
 struct Around { // -1: unknown
-    int focus, mem_private, mem_files, mem_images, vram, stream_used, stream_limit, cars, peds, x, y;
+    int focus, mem_private, mem_files, mem_images, vram, stream_used, stream_limit, cpu_game, cpu_helpers, cpu_rest, gpu_game, gpu_helpers, gpu_rest, mhz, cars, peds, x, y;
 };
 
 static inline void put_top(Out *o, const Recorder *r, const Tally *t, bool places) {
@@ -289,9 +290,10 @@ static inline void timeline_text(Out *o, const Clock *c, const Stats *s, const R
         put(o, ";%d,%02d", x / 100, x % 100);
     }
     const int v[] = { a->focus, (int)r->mem_used_mb, a->mem_private, a->mem_files, a->mem_images, (int)r->mem_block_mb, a->vram,
-                      a->stream_used, a->stream_limit, a->cars, a->peds, a->x, a->y };
-    for (int i = 0; i < 13; i++) {
-        if (i < 11 && v[i] < 0) put(o, ";");
+                      a->stream_used, a->stream_limit, a->cpu_game, a->cpu_helpers, a->cpu_rest, a->gpu_game, a->gpu_helpers,
+                      a->gpu_rest, a->mhz, a->cars, a->peds, a->x, a->y };
+    for (int i = 0; i < 20; i++) {
+        if (i < 18 && v[i] < 0) put(o, ";");
         else put(o, ";%d", v[i]);
     }
     put(o, ";");

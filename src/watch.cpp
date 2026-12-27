@@ -337,7 +337,8 @@ static void save_timeline(Recorder *r, DWORD from, int focus, const Tally *modul
     compute(r, from, &s);
     if (!s.frames) return;
     Around a = { focus, (int)(g_private_kb / 1024), (int)(g_files_kb / 1024), (int)(g_images_kb / 1024), (int)g_vram,
-                 game_mb(g_sites.stream_used), game_mb(g_sites.stream_limit), pool_count(g_sites.cars), pool_count(g_sites.peds), 0, 0 };
+                 game_mb(g_sites.stream_used), game_mb(g_sites.stream_limit), g_load.cpu_game, g_load.cpu_helpers, g_load.cpu_rest,
+                 g_load.gpu_game, g_load.gpu_helpers, g_load.gpu_rest, g_load.mhz, pool_count(g_sites.cars), pool_count(g_sites.peds), 0, 0 };
     DWORD ped, matrix;
     float xy[2];
     if (g_sites.player && read_mem(g_sites.player, &ped, 4) && ped && read_mem(ped + 0x14, &matrix, 4) && matrix &&
@@ -458,6 +459,7 @@ DWORD WINAPI watcher(void *) {
         if (g_main_thread && !g_game_thread) {
             g_game_thread = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, g_main_thread);
             r->in_game = 1;
+            if (HANDLE h = CreateThread(NULL, 0, load_thread, NULL, 0, NULL)) CloseHandle(h);
             log_line("first frame, thread %lu", g_main_thread);
             if (!watch_close()) log_line("requests to close the window are not noticed: %lu", GetLastError());
         }
