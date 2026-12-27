@@ -17,6 +17,8 @@ struct Sites {
     void *timer_fn, *process_fn, *stream_fn, *hud_fn, *raster_fn;                // their original targets
     const int *game_state;
     const int *quit;
+    // for the timeline only, 0 in the test program
+    DWORD peds, cars, stream_used, stream_limit, player;
 };
 extern Sites g_sites;
 
@@ -29,6 +31,8 @@ extern BYTE *volatile g_stack_base;
 extern volatile LONG g_presents; // calls that went through our hook
 bool hook_sites();
 bool hook_present(HANDLE game_thread); // game_thread may be NULL before the game has started drawing
+extern volatile LONG g_vram_ask;  // set to 1: the game thread stores the free texture memory in g_vram
+extern volatile DWORD g_vram;     // MB
 bool pop_hitch(HitchEvent *e);
 bool watch_close(); // notice requests to close the window, some plugins then end the process at once
 

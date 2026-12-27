@@ -14,13 +14,15 @@ static DWORD g_self_thread;
 
 // ---------- files ----------
 
-static bool save(const wchar_t *path, const char *text, size_t n, bool append) {
+// With a heading the text is appended, a new file starts with the heading.
+static bool save(const wchar_t *path, const char *text, size_t n, const char *heading) {
+    bool append = heading != NULL;
     HANDLE f = CreateFileW(path, append ? FILE_APPEND_DATA : GENERIC_WRITE, FILE_SHARE_READ, NULL,
                            append ? OPEN_ALWAYS : CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     if (f == INVALID_HANDLE_VALUE) return false;
     DWORD done = 0;
     bool ok = true;
-    if (append && GetFileSize(f, NULL) == 0) ok = WriteFile(f, CSV_HEAD, sizeof CSV_HEAD - 1, &done, NULL);
+    if (append && GetFileSize(f, NULL) == 0) ok = WriteFile(f, heading, (DWORD)strlen(heading), &done, NULL);
     ok = ok && WriteFile(f, text, (DWORD)n, &done, NULL) && done == n;
     CloseHandle(f);
     return ok;
@@ -32,7 +34,9 @@ static void report_path(const Clock *c, const wchar_t *kind, wchar_t *path, int 
     path[cap - 1] = 0;
     CreateDirectoryW(path, NULL);
     int n = lstrlenW(path);
-    _snwprintf(path + n, cap - n, L"\\%02d-%02d-%02d-%ls.txt", c->h, c->mi, c->s, kind);
+    _snwprintf(path + n, cap - n, L"\\%02d-%02d-%02d-%ls", c->h, c->mi, c->s, kind);
+    n = lstrlenW(path);
+    _snwprintf(path + n, cap - n, L".%ls", lstrcmpW(kind, L"timeline") ? L"txt" : L"csv");
     path[cap - 1] = 0;
 }
 
@@ -44,7 +48,7 @@ static Out begin() {
 static bool save_report(const Out *o, const Clock *c, const wchar_t *kind) {
     wchar_t path[MAX_PATH * 2];
     report_path(c, kind, path, MAX_PATH * 2);
-    return save(path, o->p, o->n, false);
+    return save(path, o->p, o->n, NULL);
 }
 
 static void save_session(const Recorder *r) {
@@ -106,10 +110,10 @@ static void clean_old() {
         if (!(d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || (d.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ||
             lstrlenW(n) != 10 || !two(n) || !two(n + 2) || n[4] != '-' || !two(n + 5) || n[7] != '-' || !two(n + 8))
             continue;
-        static const wchar_t *const kinds[] = { L"session", L"hang", L"crash", L"exit" };
+        static const wchar_t *const kinds[] = { L"session", L"hang", L"crash", L"exit", L"timeline" };
         bool deleted = false;
         for (const wchar_t *k : kinds) {
-            _snwprintf(p, MAX_PATH * 2, L"%ls\\%ls\\*-%ls.txt", g_dir, n, k);
+            _snwprintf(p, MAX_PATH * 2, L"%ls\\%ls\\*-%ls.*", g_dir, n, k);
             HANDLE g = FindFirstFileW(p, &f);
             if (g == INVALID_HANDLE_VALUE) continue;
             do {
@@ -172,6 +176,8 @@ static Recorder *open_recorder() {
 
 // ---------- modules and stacks ----------
 
+static DWORD g_private_kb, g_files_kb, g_images_kb; // committed memory by kind, from the last scan_memory
+
 static bool read_mem(DWORD a, void *out, SIZE_T n) {
     SIZE_T got = 0;
     return ReadProcessMemory(GetCurrentProcess(), (const void *)a, out, n, &got) && got == n;
@@ -232,6 +238,7 @@ static void scan_memory(Recorder *r) {
     GetSystemInfo(&si);
     DWORD a = (DWORD)si.lpMinimumApplicationAddress, end = (DWORD)si.lpMaximumApplicationAddress;
     DWORD used = 0, block = 0, image = 0, image_size = 0; // used in KB
+    DWORD kb_private = 0, kb_files = 0, kb_images = 0;
     static bool seen[MODULES];
     memset(seen, 0, sizeof seen);
     for (;;) {
@@ -248,11 +255,16 @@ static void scan_memory(Recorder *r) {
         if (owner) image_size += m.RegionSize;
         if (m.State == MEM_FREE) { if (m.RegionSize > block) block = m.RegionSize; }
         else used += m.RegionSize / 1024;
+        if (m.State == MEM_COMMIT)
+            (m.Type == MEM_PRIVATE ? kb_private : m.Type == MEM_MAPPED ? kb_files : kb_images) += m.RegionSize / 1024;
         DWORD next = (DWORD)m.BaseAddress + m.RegionSize;
         if (next <= a) break;
         a = next;
     }
     for (uint32_t i = 0; i < r->modules; i++) if (!seen[i]) r->mod[i].size = 0; // unloaded
+    g_private_kb = kb_private;
+    g_files_kb = kb_files;
+    g_images_kb = kb_images;
     r->mem_used_mb = used / 1024;
     r->mem_total_mb = (end - (DWORD)si.lpMinimumApplicationAddress) / (1024 * 1024) + 1;
     r->mem_block_mb = block / (1024 * 1024);
@@ -301,6 +313,44 @@ static bool sample(Recorder *r, Trace *t) {
     ResumeThread(g_game_thread);
     if (ok) trace_from(r, copy, n, c.Eip, t);
     return ok;
+}
+
+// ---------- timeline ----------
+
+static int pool_count(DWORD var) { // objects in a game pool: a byte per slot, the high bit means empty
+    DWORD pool, head[3];
+    static BYTE map[4096];
+    if (!var || !read_mem(var, &pool, 4) || !read_mem(pool, head, sizeof head) || !head[2] || head[2] > sizeof map ||
+        !read_mem(head[1], map, head[2])) return -1;
+    int n = 0;
+    for (DWORD i = 0; i < head[2]; i++) if (!(map[i] & 0x80)) n++;
+    return n;
+}
+
+static int game_mb(DWORD var) {
+    DWORD v;
+    return var && read_mem(var, &v, 4) ? (int)(v >> 20) : -1;
+}
+
+static void save_timeline(Recorder *r, DWORD from, int focus, const Tally *modules, const Tally *places) {
+    Stats s;
+    compute(r, from, &s);
+    if (!s.frames) return;
+    Around a = { focus, (int)(g_private_kb / 1024), (int)(g_files_kb / 1024), (int)(g_images_kb / 1024), (int)g_vram,
+                 game_mb(g_sites.stream_used), game_mb(g_sites.stream_limit), pool_count(g_sites.cars), pool_count(g_sites.peds), 0, 0 };
+    DWORD ped, matrix;
+    float xy[2];
+    if (g_sites.player && read_mem(g_sites.player, &ped, 4) && ped && read_mem(ped + 0x14, &matrix, 4) && matrix &&
+        read_mem(matrix + 0x30, xy, 8) && xy[0] > -20000 && xy[0] < 20000 && xy[1] > -20000 && xy[1] < 20000) {
+        a.x = (int)xy[0];
+        a.y = (int)xy[1];
+    }
+    Out o = begin();
+    Clock c = clock_at(r, now_ms());
+    timeline_text(&o, &c, &s, r, &a, modules, places);
+    wchar_t p[MAX_PATH * 2];
+    report_path(&r->start, L"timeline", p, MAX_PATH * 2);
+    save(p, o.p, o.n, TIMELINE_HEAD);
 }
 
 // ---------- main loop ----------
@@ -368,7 +418,9 @@ DWORD WINAPI watcher(void *) {
     g_rec = r;
     crash_install();
 
-    static Trace samples[8];
+    static Trace samples[8], regular;
+    static Tally modules, places;
+    DWORD next_regular = 0, row_from = 0, focus_yes = 0, focus_all = 0;
     int n_samples = 0;
     DWORD sample_frame = 0, next_sample = 0, frame_seen = 0, last_tick = now_ms();
     DWORD next_scan = 10000, next_save = 30000, next_keep = 1000, next_panel = 0, sites_at = NEVER;
@@ -490,7 +542,28 @@ DWORD WINAPI watcher(void *) {
         if (elapsed > 1000) continue; // the rest may take locks the stopped game thread holds
 
         if (now >= next_keep) { next_keep = now + 1000; crash_keep(); }
-        if (now >= next_scan) { next_scan = now + 10000; scan_memory(r); }
+        if (now >= next_regular && !hanging) { // ten times a second: what the game thread is busy with
+            next_regular = now + 100;
+            focus_all++;
+            if (our_window()) focus_yes++;
+            uint32_t ph = r->phase;
+            if (playing && ph != PH_GPU && ph != PH_PAUSE && sample(r, &regular)) {
+                uint32_t at = blame(r, &regular);
+                const Module *m = find_module(r, at);
+                modules.add(m ? m->base : 0);
+                places.add(at & ~0xFFu);
+            }
+        }
+        if (now >= next_scan) {
+            next_scan = now + 10000;
+            scan_memory(r);
+            save_timeline(r, row_from, focus_all ? (int)(focus_yes * 100 / focus_all) : -1, &modules, &places);
+            row_from = now;
+            focus_yes = focus_all = 0;
+            memset(&modules, 0, sizeof modules);
+            memset(&places, 0, sizeof places);
+            g_vram_ask = 1;
+        }
         if (now >= next_save || (r->quitting && !saved_quit)) {
             next_save = now + 30000;
             saved_quit = r->quitting;
@@ -519,7 +592,7 @@ DWORD WINAPI watcher(void *) {
             csv_text(&o, &c, &s);
             wchar_t p[MAX_PATH * 2];
             _snwprintf(p, MAX_PATH * 2, L"%ls\\measures.csv", g_dir);
-            bool ok = s.frames && save(p, o.p, o.n, true);
+            bool ok = s.frames && save(p, o.p, o.n, CSV_HEAD);
             if (ok) snprintf(status, sizeof status, "Замер записан: %d FPS, худший 1%%: %d FPS", (int)(s.fps + 0.5), (int)(s.low1_fps + 0.5));
             else strcpy(status, "Замер не записан: закрой measures.csv и повтори");
             status_until = now + 6000;

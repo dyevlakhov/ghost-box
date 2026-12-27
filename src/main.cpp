@@ -12,7 +12,8 @@ static LARGE_INTEGER g_t0, g_tf;
 Sites g_sites = {
     (BYTE *)0x53E968, (BYTE *)0x53E981, (BYTE *)0x53BF0B, (BYTE *)0x53EB12, (BYTE *)0x53EC01,
     (void *)0x561B10, (void *)0x53BEE0, (void *)0x40E670, (void *)0x53E230, (void *)0x619440,
-    (const int *)0xC8D4C0, (const int *)0xC17050 };
+    (const int *)0xC8D4C0, (const int *)0xC17050,
+    0xB74490, 0xB74494, 0x8E4CB4, 0x8A5A80, 0xB7CD98 };
 
 DWORD now_ms() {
     LARGE_INTEGER t;

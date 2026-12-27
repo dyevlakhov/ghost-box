@@ -240,3 +240,63 @@ static inline void csv_text(Out *o, const Clock *c, const Stats *s) {
     }
     put(o, "\r\n");
 }
+
+// ---------- timeline: one row every 10 seconds ----------
+
+static const char TIMELINE_HEAD[] = "\xEF\xBB\xBF" "Время;FPS;Худший кадр, мс;Рывков;Логика;Подгрузка;Мир;HUD;Чат и окна;Видеокарта;Пауза;"
+    "Окно активно, %;Память, МБ;Данные;Файлы;Модули игры;Свободный кусок;Свободно видеопамяти;Модели и текстуры;Их предел;"
+    "Машин;Людей;X;Y;Процессор по модулям;Процессор по местам\r\n";
+
+struct Tally { // where the game thread was, from regular samples outside Present
+    static const int CAP = 256;
+    uint32_t key[CAP], count[CAP];
+    int n;
+    uint32_t total;
+    void add(uint32_t k) {
+        total++;
+        for (int i = 0; i < n; i++) if (key[i] == k) { count[i]++; return; }
+        if (n < CAP) { key[n] = k; count[n++] = 1; }
+    }
+};
+
+struct Around { // -1: unknown
+    int focus, mem_private, mem_files, mem_images, vram, stream_used, stream_limit, cars, peds, x, y;
+};
+
+static inline void put_top(Out *o, const Recorder *r, const Tally *t, bool places) {
+    bool used[Tally::CAP] = {};
+    for (int k = 0; k < 5; k++) {
+        int b = -1;
+        for (int i = 0; i < t->n; i++) if (!used[i] && (b < 0 || t->count[i] > t->count[b])) b = i;
+        if (b < 0 || t->count[b] * 50 < t->total) break; // under 2%
+        used[b] = true;
+        const Module *m = find_module(r, t->key[b]);
+        put(o, k ? ", %s" : "%s", m ? m->name : "?");
+        if (places && m) put(o, "+0x%X", (unsigned)(t->key[b] - m->base));
+        put(o, " %u%%", (unsigned)(t->count[b] * 100 / t->total));
+    }
+}
+
+static inline void timeline_text(Out *o, const Clock *c, const Stats *s, const Recorder *r, const Around *a,
+                                 const Tally *modules, const Tally *places) {
+    put(o, "%02d:%02d:%02d;", c->h, c->mi, c->s);
+    put_num(o, s->fps);
+    put(o, ";");
+    put_num(o, s->worst);
+    put(o, ";%u", (unsigned)s->hitches);
+    for (int p = 0; p < PH_COUNT; p++) {
+        int x = (int)(s->ph[p] * 100 + 0.5);
+        put(o, ";%d,%02d", x / 100, x % 100);
+    }
+    const int v[] = { a->focus, (int)r->mem_used_mb, a->mem_private, a->mem_files, a->mem_images, (int)r->mem_block_mb, a->vram,
+                      a->stream_used, a->stream_limit, a->cars, a->peds, a->x, a->y };
+    for (int i = 0; i < 13; i++) {
+        if (i < 11 && v[i] < 0) put(o, ";");
+        else put(o, ";%d", v[i]);
+    }
+    put(o, ";");
+    put_top(o, r, modules, false);
+    put(o, ";");
+    put_top(o, r, places, true);
+    put(o, "\r\n");
+}

@@ -131,9 +131,13 @@ static void *__cdecl hk_raster(void *camera) {
     return ret;
 }
 
+volatile LONG g_vram_ask;
+volatile DWORD g_vram;
+
 static HRESULT WINAPI hk_present(IDirect3DDevice9 *dev, const RECT *s, const RECT *d, HWND w, const RGNDATA *rgn) {
     InterlockedIncrement(&g_presents);
     if (!g_in_raster || GetCurrentThreadId() != g_main_thread) return o_present(dev, s, d, w, rgn);
+    if (g_vram_ask) { g_vram = dev->GetAvailableTextureMem() >> 20; g_vram_ask = 0; }
     panel_draw(dev);
     mark(PH_GPU);
     HRESULT hr = o_present(dev, s, d, w, rgn);
