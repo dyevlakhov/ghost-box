@@ -58,6 +58,8 @@ void __cdecl on_stream() { mark(PH_STREAM); }
 void __cdecl on_world() { mark(PH_WORLD); }
 void __cdecl on_hud() { mark(PH_HUD); }
 
+static IDirect3DDevice9 *g_present_dev;
+
 static void end_frame() {
     LONGLONG t = qpc();
     DWORD now = now_ms();
@@ -103,6 +105,10 @@ static void end_frame() {
     g_frame_start = now ? now : 1;
     g_frame_no = g_frame_no + 1;
     g_frame_open = true;
+    if (g_shot == SHOT_ASKED && g_present_dev && r) {
+        r->unfocused = 1; // the measured frame is slow, keep it out of the averages
+        shot_begin(g_present_dev);
+    }
 }
 
 bool pop_hitch(HitchEvent *e) {
@@ -138,7 +144,10 @@ static HRESULT WINAPI hk_present(IDirect3DDevice9 *dev, const RECT *s, const REC
     InterlockedIncrement(&g_presents);
     if (!g_in_raster || GetCurrentThreadId() != g_main_thread) return o_present(dev, s, d, w, rgn);
     if (g_vram_ask) { g_vram = dev->GetAvailableTextureMem() >> 20; g_vram_ask = 0; }
+    g_present_dev = dev;
+    if (g_shot == SHOT_WAIT) shot_collect();
     panel_draw(dev);
+    if (g_shot == SHOT_FRAME) shot_end();
     mark(PH_GPU);
     HRESULT hr = o_present(dev, s, d, w, rgn);
     mark(PH_OVERLAY);

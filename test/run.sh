@@ -34,12 +34,13 @@ expect() {
     seh) check $1 "crash " "при следующем запуске";;
     kill|handledkill) check $1 "exit " "без сообщения об ошибке";;
     measure) check $1 "" "^[0-9][0-9]\.[0-9][0-9]\..*;4,[0-9]*;2,";;
+    objects) check $1 "" "карта;777 (X 5 Y 6 Z 7);2;[0-9,]*;2;4;"; grep -q "not put back" /tmp/gbx/$1/out.txt && echo "FAIL $1: not put back";;
     both|both2) check $1 ""; ls /tmp/gbx/$1/*.png >/dev/null || echo "FAIL $1: no screenshot";;
     *) check $1 "";;
   esac
 }
 export GHOST_SHOT W
 if [ "$ONE" ]; then one "$ONE"; exit; fi
-list=${*:-plain hang hangkill probehang crash overflow seh kill handled handledkill exitproc slashq altf4 close unhook nopresent measure ${GHOST_SHOT:+both both2}}
+list=${*:-plain hang hangkill probehang crash overflow seh kill handled handledkill exitproc slashq altf4 close unhook nopresent objects measure ${GHOST_SHOT:+both both2}}
 echo $list | tr ' ' '\n' | xargs -P 5 -I{} env ONE={} sh test/run.sh
 for s in $list; do expect $s; done

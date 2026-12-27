@@ -36,7 +36,7 @@ static void report_path(const Clock *c, const wchar_t *kind, wchar_t *path, int 
     int n = lstrlenW(path);
     _snwprintf(path + n, cap - n, L"\\%02d-%02d-%02d-%ls", c->h, c->mi, c->s, kind);
     n = lstrlenW(path);
-    _snwprintf(path + n, cap - n, L".%ls", lstrcmpW(kind, L"timeline") ? L"txt" : L"csv");
+    _snwprintf(path + n, cap - n, L".%ls", lstrcmpW(kind, L"timeline") && lstrcmpW(kind, L"objects") ? L"txt" : L"csv");
     path[cap - 1] = 0;
 }
 
@@ -110,7 +110,7 @@ static void clean_old() {
         if (!(d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || (d.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ||
             lstrlenW(n) != 10 || !two(n) || !two(n + 2) || n[4] != '-' || !two(n + 5) || n[7] != '-' || !two(n + 8))
             continue;
-        static const wchar_t *const kinds[] = { L"session", L"hang", L"crash", L"exit", L"timeline" };
+        static const wchar_t *const kinds[] = { L"session", L"hang", L"crash", L"exit", L"timeline", L"objects" };
         bool deleted = false;
         for (const wchar_t *k : kinds) {
             _snwprintf(p, MAX_PATH * 2, L"%ls\\%ls\\*-%ls.*", g_dir, n, k);
@@ -332,6 +332,30 @@ static int game_mb(DWORD var) {
     return var && read_mem(var, &v, 4) ? (int)(v >> 20) : -1;
 }
 
+static void player_at(int *x, int *y) {
+    DWORD ped, matrix;
+    float xy[2];
+    if (g_sites.player && read_mem(g_sites.player, &ped, 4) && ped && read_mem(ped + 0x14, &matrix, 4) && matrix &&
+        read_mem(matrix + 0x30, xy, 8) && xy[0] > -20000 && xy[0] < 20000 && xy[1] > -20000 && xy[1] < 20000) {
+        *x = (int)xy[0];
+        *y = (int)xy[1];
+    }
+}
+
+static void save_objects(Recorder *r) {
+    static Stats s;
+    uint32_t now = now_ms();
+    int x = 0, y = 0;
+    compute(r, now > 1000 ? now - 1000 : 0, &s);
+    player_at(&x, &y);
+    Out o = begin();
+    Clock c = clock_at(r, now);
+    objects_text(&o, r, &c, &g_shot_data, &s, x, y);
+    wchar_t p[MAX_PATH * 2];
+    report_path(&r->start, L"objects", p, MAX_PATH * 2);
+    save(p, o.p, o.n, OBJECTS_HEAD);
+}
+
 static void save_timeline(Recorder *r, DWORD from, int focus, const Tally *modules, const Tally *places) {
     Stats s;
     compute(r, from, &s);
@@ -339,13 +363,7 @@ static void save_timeline(Recorder *r, DWORD from, int focus, const Tally *modul
     Around a = { focus, (int)(g_private_kb / 1024), (int)(g_files_kb / 1024), (int)(g_images_kb / 1024), (int)g_vram,
                  game_mb(g_sites.stream_used), game_mb(g_sites.stream_limit), g_load.cpu_game, g_load.cpu_helpers, g_load.cpu_rest,
                  g_load.gpu_game, g_load.gpu_helpers, g_load.gpu_rest, g_load.mhz, pool_count(g_sites.cars), pool_count(g_sites.peds), 0, 0 };
-    DWORD ped, matrix;
-    float xy[2];
-    if (g_sites.player && read_mem(g_sites.player, &ped, 4) && ped && read_mem(ped + 0x14, &matrix, 4) && matrix &&
-        read_mem(matrix + 0x30, xy, 8) && xy[0] > -20000 && xy[0] < 20000 && xy[1] > -20000 && xy[1] < 20000) {
-        a.x = (int)xy[0];
-        a.y = (int)xy[1];
-    }
+    player_at(&a.x, &a.y);
     Out o = begin();
     Clock c = clock_at(r, now_ms());
     timeline_text(&o, &c, &s, r, &a, modules, places);
@@ -422,15 +440,15 @@ DWORD WINAPI watcher(void *) {
     static Trace samples[8], regular;
     static Tally modules, places;
     DWORD next_regular = 0, row_from = 0, focus_yes = 0, focus_all = 0;
-    int n_samples = 0;
+    int n_samples = 0, shots = 0;
     DWORD sample_frame = 0, next_sample = 0, frame_seen = 0, last_tick = now_ms();
-    DWORD next_scan = 10000, next_save = 30000, next_keep = 1000, next_panel = 0, sites_at = NEVER;
+    DWORD next_scan = 10000, next_save = 30000, next_keep = 1000, next_panel = 0, next_shot = 20000, sites_at = NEVER;
     DWORD measure_from = 0, status_until = 0;
     bool hooked = false, retried = false, saved_quit = false, focus = true, ignore_stall = false, shown = false;
     bool crash_guess = false, lost = false;
     LONG presents = 0, frame_presents = 0;
     DWORD alive = 0, guess_t = 0;
-    bool panel_on = false, held11 = false, held12 = false, measuring = false, hanging = false;
+    bool panel_on = false, held11 = false, held12 = false, held10 = false, measuring = false, hanging = false;
     char status[128] = "";
 
     for (;;) {
@@ -576,6 +594,20 @@ DWORD WINAPI watcher(void *) {
             log_line("Present is not called through our hook, trying again");
             hook_present(g_game_thread);
         }
+
+        if (g_shot == SHOT_READY) {
+            save_objects(r);
+            g_shot = SHOT_IDLE;
+        }
+        // By itself when the frame waits for the video card, every 4 seconds: the player has time to look around.
+        bool ask = pressed(VK_F10, &held10);
+        if (now >= next_shot) {
+            next_shot = now + 4000;
+            Stats s;
+            compute(r, now > 1000 ? now - 1000 : 0, &s);
+            if (s.ph[PH_GPU] > 10 && playing && our_window() && shots < 100) { shots++; ask = true; }
+        }
+        if (ask && g_shot == SHOT_IDLE) g_shot = SHOT_ASKED;
 
         if (pressed(VK_F12, &held12)) { panel_on = !panel_on; next_panel = 0; }
         if (pressed(VK_F11, &held11) && !measuring) {

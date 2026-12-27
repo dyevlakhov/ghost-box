@@ -7,6 +7,8 @@ It only measures. It does not change the game, has no network access and sends n
 
 - **Ctrl+F12**: panel with the last 10 seconds. Game logic, streaming, world, HUD, overlays, waiting for the GPU, pause.
 - **Ctrl+F11**: 60-second measurement, one line in `measures.csv`. Use it before and after installing a mod.
+- **Ctrl+F10**: what one frame costs the video card, by model and by the code that draws. Also taken by itself every 4 seconds
+  (up to 100 times per game) while a frame waits for the video card longer than 10 ms.
 - **Hitches**: frames over 33 ms and twice the usual time, with the module that was running.
 - **Hangs** (5 s without a frame) and **crashes**: a text report with the likely module, call chain and the last 10 seconds.
 - **Timeline**: a `.csv` row every 10 seconds with FPS, frame stages, memory, nearby cars and people, map position, the
@@ -36,5 +38,7 @@ sh test/run.sh    # unit test and Direct3D 9 test game, needs 32-bit Wine, Mesa 
 
 - Five call instructions inside the frame loop lead through a time mark and then to their previous target,
   including targets set by other plugins. One Direct3D 9 function is hooked, `Present`.
+- For the object cost, the four drawing functions of the device and the `Render` slots of the game classes are
+  redirected for a single frame and then restored. The video card is asked for time marks, nobody waits for the answer.
 - The game thread writes frames to a memory-mapped file. Windows keeps it even if the process is killed.
 - A second thread does the rest. It looks at the game thread's stack only while a frame is taking too long.

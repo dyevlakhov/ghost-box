@@ -87,6 +87,21 @@ struct Recorder {
 };
 static const uint32_t MAGIC = 0x31584247; // GBX1
 
+struct ShotItem { // everything drawn in one frame for one model, or by one place in the code
+    int kind;     // 0 not an object, 1 building, 2 vehicle, 3 person, 4 object, 5 dummy
+    uint32_t id;  // model, for kind 0 the address of the code
+    uint32_t count, draws, prims, tex_w, tex_h, tex_levels;
+    int pos[3];   // of the first one
+    float ms;     // on the video card
+};
+struct Shot {
+    static const int CAP = 1500;
+    ShotItem item[CAP];
+    int n;
+    bool timed; // the video card has measured the time
+    float total_ms;
+};
+
 struct Stats {
     uint32_t frames, hitches;
     double ms, fps, worst, low1_fps;

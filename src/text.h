@@ -241,6 +241,39 @@ static inline void csv_text(Out *o, const Clock *c, const Stats *s) {
     put(o, "\r\n");
 }
 
+// ---------- objects: what one frame costs the video card ----------
+
+static inline void objects_text(Out *o, const Recorder *r, const Clock *c, const Shot *s, const Stats *st, int x, int y) {
+    static const char *const kind[8] = { "код", "карта", "машина", "человек", "объект", "объект", "?", "?" };
+    uint32_t draws = 0, prims = 0;
+    for (int i = 0; i < s->n; i++) { draws += s->item[i].draws; prims += s->item[i].prims; }
+    put(o, "%02d:%02d:%02d;кадр;X %d Y %d;%d FPS;", c->h, c->mi, c->s, x, y, (int)(st->fps + 0.5));
+    if (s->timed) put_num(o, s->total_ms);
+    put(o, ";%u;%u;\r\n", (unsigned)draws, (unsigned)prims);
+    static bool used[Shot::CAP];
+    memset(used, 0, sizeof used);
+    for (int k = 0; k < 60; k++) {
+        int b = -1;
+        for (int i = 0; i < s->n; i++) {
+            const ShotItem *a = &s->item[i], *z = b < 0 ? NULL : &s->item[b];
+            if (!used[i] && (!z || (s->timed ? a->ms > z->ms : a->prims > z->prims))) b = i;
+        }
+        if (b < 0) break;
+        used[b] = true;
+        const ShotItem *a = &s->item[b];
+        put(o, ";%s;", kind[a->kind & 7]);
+        if (a->kind) put(o, "%u (X %d Y %d Z %d)", (unsigned)a->id, a->pos[0], a->pos[1], a->pos[2]);
+        else if (a->id) put_place(o, r, a->id);
+        else put(o, "?");
+        put(o, ";%u;", (unsigned)a->count);
+        if (s->timed) { int v = (int)(a->ms * 1000 + 0.5); put(o, "%d,%03d", v / 1000, v % 1000); }
+        put(o, ";%u;%u;", (unsigned)a->draws, (unsigned)a->prims);
+        if (a->tex_w) put(o, "%ux%u/%u", (unsigned)a->tex_w, (unsigned)a->tex_h, (unsigned)a->tex_levels);
+        put(o, "\r\n");
+    }
+}
+static const char OBJECTS_HEAD[] = "\xEF\xBB\xBF" "Время;Что;Модель или место;Сколько;Видеокарта, мс;Вызовов;Треугольников;Текстура\r\n";
+
 // ---------- timeline: one row every 10 seconds ----------
 
 static const char TIMELINE_HEAD[] = "\xEF\xBB\xBF" "Время;FPS;Худший кадр, мс;Рывков;Логика;Подгрузка;Мир;HUD;Чат и окна;Видеокарта;Пауза;"

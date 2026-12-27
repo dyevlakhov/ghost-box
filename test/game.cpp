@@ -3,12 +3,35 @@
 #include <d3d9.h>
 #include <stdio.h>
 #include <string.h>
-struct Sites { BYTE *timer, *process, *stream, *hud, *raster; void *timer_fn, *process_fn, *stream_fn, *hud_fn, *raster_fn; const int *state, *quit; };
+struct Sites { BYTE *timer, *process, *stream, *hud, *raster; void *timer_fn, *process_fn, *stream_fn, *hud_fn, *raster_fn; const int *state, *quit; DWORD timeline[5]; int renders; DWORD render[32]; };
 typedef void (*Fn)(int);
 static Fn burn, nap, crash, deep;
 static int g_state = 7, g_quit, g_i, g_hooked, g_bad;
 static const char *g_what;
 static IDirect3DDevice9 *dev;
+static int g_drawn;
+// Looks like an object of the game: the table of functions first, Render at 0x48.
+struct Entity { void **table; BYTE b[0x34]; };
+static void __fastcall render(Entity *, int) {
+    struct V { float x, y, z, w; DWORD c; } v[6] = { { 0, 0, 0, 1, 0xFF00FF00 }, { 50, 0, 0, 1, 0xFF00FF00 }, { 0, 50, 0, 1, 0xFF00FF00 } };
+    memcpy(v + 3, v, sizeof(V) * 3);
+    dev->SetFVF(D3DFVF_XYZRHW | D3DFVF_DIFFUSE);
+    dev->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 2, v, sizeof(V));
+    g_drawn++;
+}
+static void *g_table[32];
+static Entity g_ent[2];
+static void draw_world() {
+    g_table[18] = g_table[18] ? g_table[18] : (void *)render;
+    dev->BeginScene();
+    for (Entity &e : g_ent) {
+        e.table = g_table;
+        *(float *)((BYTE *)&e + 4) = 5; *(float *)((BYTE *)&e + 8) = 6; *(float *)((BYTE *)&e + 12) = 7;
+        *(WORD *)((BYTE *)&e + 0x22) = 777; ((BYTE *)&e)[0x36] = 1;
+        ((void(__fastcall *)(Entity *, int))g_table[18])(&e, 0);
+    }
+    dev->EndScene();
+}
 static bool is(const char *s) { return !strcmp(g_what, s); }
 extern "C" {
 extern BYTE site_timer[], site_process[], site_stream[], site_hud[], site_raster[];
@@ -32,7 +55,7 @@ void fn_stream() {
     if (is("crash") && g_i == 300) crash(0);
     if (is("overflow") && g_i == 300) deep(0);
 }
-void fn_world() { nap(6); }
+void fn_world() { nap(6); draw_world(); }
 void fn_hud() { nap(1); }
 void my_hook() { g_hooked++; fn_hud(); } // another plugin's hook, placed before ghost-box
 void *fn_raster(void *cam) {
@@ -49,7 +72,7 @@ asm(".text\n.globl _process\n_process:\n .globl _site_stream\n_site_stream: call
     " .globl _site_hud\n_site_hud: call _fn_hud\n pushl 4(%esp)\n .globl _site_raster\n_site_raster: call _fn_raster\n addl $4,%esp\n ret\n");
 extern "C" __declspec(dllexport) const Sites *ghost_box_test() {
     static Sites s = { site_timer, site_process, site_stream, site_hud, site_raster, (void *)fn_timer, (void *)process, (void *)fn_stream,
-                       (void *)fn_hud, (void *)fn_raster, &g_state, &g_quit };
+                       (void *)fn_hud, (void *)fn_raster, &g_state, &g_quit, {}, 1, { (DWORD)&g_table[18] } };
     return &s;
 }
 static void key(int k) {
@@ -98,6 +121,8 @@ int main(int c, char **v) {
         Sleep(2);
         if (is("measure") && g_i == 150) { key(VK_F11); measure_end = GetTickCount() + 63000; }
         if (g_i == 153) unkey(VK_F11);
+        if (is("objects") && g_i == 230) key(VK_F10);
+        if (g_i == 233) unkey(VK_F10);
         if (g_i == 170) key(VK_F12);
         if (g_i == 173) unkey(VK_F12);
         if (g_i == 290) shoot("panel.ppm", W, H);
@@ -112,6 +137,7 @@ int main(int c, char **v) {
         if ((is("kill") || is("handledkill")) && g_i == 400) TerminateProcess(GetCurrentProcess(), 3);
     }
     printf("frames %d, resets %d/1, bad %d, other hook %d\n", g_i, resets, g_bad, g_hooked);
+    if (g_table[18] != (void *)render || g_drawn != g_i * 2) printf("objects: not put back, drawn %d\n", g_drawn);
     g_quit = 1;
     Sleep(100);
     return 0;

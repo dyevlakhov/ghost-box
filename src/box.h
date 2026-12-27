@@ -19,6 +19,8 @@ struct Sites {
     const int *quit;
     // for the timeline only, 0 in the test program
     DWORD peds, cars, stream_used, stream_limit, player;
+    int renders; // Render slots in the tables of the game classes
+    DWORD render[32];
 };
 extern Sites g_sites;
 
@@ -35,6 +37,14 @@ extern volatile LONG g_vram_ask;  // set to 1: the game thread stores the free t
 extern volatile DWORD g_vram;     // MB
 bool pop_hitch(HitchEvent *e);
 bool watch_close(); // notice requests to close the window, some plugins then end the process at once
+
+// objects.cpp: the cost of one frame, object by object
+enum { SHOT_IDLE, SHOT_ASKED, SHOT_FRAME, SHOT_WAIT, SHOT_READY };
+extern volatile LONG g_shot; // the watcher asks and reads, the game thread does the rest
+extern Shot g_shot_data;     // belongs to the watcher only while SHOT_READY
+void shot_begin(IDirect3DDevice9 *dev);
+void shot_end();
+void shot_collect();
 
 // panel.cpp
 struct Rect { short x, y, w, h; DWORD color; };
